@@ -1,0 +1,63 @@
+- name: deploy DB server
+  hosts: db
+  become: yes
+  tasks:
+    - name: Ping my hosts
+      ansible.builtin.ping:
+
+    - name: Print message
+      ansible.builtin.debug:
+        msg: Hello world
+
+    - name: Set timezone to America/Sao_Paulo
+      community.general.timezone:
+        name: America/Sao_Paulo
+
+    - name: Update repositories cache and install mysql-server and python3-pymysql
+      ansible.builtin.apt:
+        name:
+          - mysql-server
+          - python3-pymysql
+        update_cache: yes
+
+    - name: Replace 127.0.0.1 to 0.0.0.0
+      ansible.builtin.replace:
+        path: /etc/mysql/mysql.conf.d/mysqld.cnf
+        regexp: "127.0.0.1"
+        replace: "0.0.0.0"
+
+    - name: Create a new database with name studiohall
+      ansible.mysql.mysql_db:
+        name: studio_hall
+        state: present
+        login_unix_socket: /run/mysqld/mysqld.sock
+
+    - name: Create database user with all studio_hall database privileges
+      ansible.mysql.mysql_user:
+        name: studio_hall_user
+        password: 1234
+        host: "%"
+        priv: "studio_hall.*:ALL"
+        state: present
+        login_unix_socket: /run/mysqld/mysqld.sock
+
+    - name: Copy file with and without owner and permissions
+      ansible.builtin.copy:
+        src: ./studiohall.sql
+        dest: /opt/
+        #owner: foo
+        #group: foo
+        #mode: '0644'
+
+    - name: Restore service Mysql server
+      ansible.mysql.mysql_db:
+        name: studio_hall
+        state: import
+        target: /opt/studiohall.sql
+        login_unix_socket: /run/mysqld/mysqld.sock
+
+    - name: Restart service mysql
+      ansible.builtin.systemd_service:
+        state: restarted
+        daemon_reload: true
+        name: mysql

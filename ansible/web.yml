@@ -1,0 +1,65 @@
+- name: deploy web server
+  hosts: web
+  become: yes
+  tasks:
+    - name: Ping web
+      ansible.builtin.ping:
+
+    - name: Print message
+      ansible.builtin.debug:
+        msg: Hello world
+
+    - name: Set timezone to America/Sao_Paulo
+      community.general.timezone:
+        name: America/Sao_Paulo
+
+    - name: Update repositories cache and install apache2, libapache2-mod-php and php-mysql
+      ansible.builtin.apt:
+        name:
+          - apache2
+          - libapache2-mod-php
+          - php-mysql
+        update_cache: yes
+
+    - name: Replace default-ssl-conf
+      ansible.builtin.replace:
+        path: /etc/apache2/sites-available/default-ssl.conf
+        regexp: "ssl-cert-snakeoil"
+        replace: "studiohall"
+
+    - name: Copy file studiohall.key with and without owner and permissions
+      ansible.builtin.copy:
+        src: ./studiohall.key
+        dest: /etc/ssl/private/studiohall.key
+
+    - name: Copy file studiohall.pem with and without owner and permissions
+      ansible.builtin.copy:
+        src: ./studiohall.pem
+        dest: /etc/ssl/certs/studiohall.pem
+
+    - name: Create a symbolic link default-ssl.conf
+      ansible.builtin.file:
+        src: /etc/apache2/sites-available/default-ssl.conf
+        dest: /etc/apache2/sites-enabled/default-ssl.conf
+        state: link
+
+    - name: Enable the Apache2 module ssl
+      community.general.apache2_module:
+        state: present
+        name: ssl
+
+    - name: Remove /var/www/html
+      ansible.builtin.file:
+        path: /var/www/html/index.html
+        state: absent
+
+    - name: git clone repository
+      ansible.builtin.git:
+        repo: https://studiohall-token:glpat-CKkpuP7t0kM29oJkclCXjGM6MQpvOjEKdTppbmR2aQ8.01.171fr5tkn@gitlab.com/tiago-sampaio/studiohall.git
+        dest: /var/www/html
+
+    - name: Restart service apache2 server
+      ansible.builtin.systemd_service:
+        state: restarted
+        daemon_reload: true
+        name: apache2
